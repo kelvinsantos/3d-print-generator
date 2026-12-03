@@ -99,7 +99,7 @@ Then use your values from then on:
 | `--hole` | `14.0` | Switch hole size (from the hole test) |
 | `--stem-clearance` | `0.15` | Keycap socket clearance (from the stem test) |
 | `--base-shape` | `cup` | `cup` = hollow base in the keycap's shape, keycap nests inside the rim; `square` = compact 19 mm base |
-| `--low-profile` | off | About 4 mm shorter base, open underneath. Clip the switch's pins and posts flush first |
+| `--no-low-profile` | off | Taller closed-bottom base for an unmodified switch. The default low-profile base is open underneath, so clip the switch's pins and posts flush first |
 | `--keyring-pos` | `top` | Where the keyring loop goes: `top`, `bottom`, `left`, `right` |
 | `--no-keyring` | off | Omit the keyring tab |
 

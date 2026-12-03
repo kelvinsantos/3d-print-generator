@@ -59,8 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--stem-clearance", dest="stem_clearance", type=float, default=d.stem_clearance,
                    help="keycap cross slot clearance (from stem test)")
     m.add_argument("--no-keyring", dest="keyring", action="store_false")
-    m.add_argument("--low-profile", dest="low_profile", action="store_true",
-                   help="~4 mm shorter, open-bottom base; clip the switch pins flush before assembly")
+    m.add_argument("--no-low-profile", dest="low_profile", action="store_false",
+                   help="taller closed-bottom base that fits an unmodified switch "
+                        "(default is low profile: clip the switch pins flush before assembly)")
     m.add_argument("--keyring-pos", dest="keyring_pos", choices=["top", "bottom", "left", "right"], default=d.keyring_pos)
     m.add_argument("--base-shape", dest="base_shape", choices=["cup", "square"], default=d.base_shape,
                    help="cup = hollow base in the keycap's shape, cap nests inside; square = compact")

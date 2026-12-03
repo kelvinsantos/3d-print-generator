@@ -44,7 +44,7 @@ class Settings:
     # Base
     wall: float = 1.7
     floor: float = 1.2
-    low_profile: bool = False       # open-bottom holder: ~4 mm shorter, but the switch pins must be clipped
+    low_profile: bool = True        # open-bottom holder: ~5 mm shorter, but the switch pins must be clipped
     base_shape: str = "cup"         # cup (hollow, keycap shape, cap nests inside) | square (compact)
     cup_wall: float = 1.6
     cup_clearance: float = 0.5      # gap between keycap edge and cup wall

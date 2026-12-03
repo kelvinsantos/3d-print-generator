@@ -389,6 +389,7 @@ function renderDownloads(r) {
     <dt>Fit</dt><dd>${o.hole} mm hole · ${o.stem_clearance} mm stem</dd>`;
   $("#howtoColor").hidden = r.mode !== "color";
   $("#howtoClip").hidden = !r.low_profile;
+  $("#clipNotice").hidden = !r.low_profile;
   renderGate();
 }
 
@@ -602,7 +603,7 @@ async function restorePending() {
     setSeg("shape", o.shape); setSeg("mode", o.mode); setSeg("colors", o.colors);
     setSeg("baseShape", o.base_shape); setSeg("keyringPos", o.keyring_pos);
     $("#size").value = o.size; $("#border").value = o.border; $("#minFeature").value = o.min_feature;
-    $("#hole").value = o.hole; $("#clearance").value = o.stem_clearance; $("#lowProfile").checked = o.low_profile;
+    $("#hole").value = o.hole; $("#clearance").value = o.stem_clearance; $("#lowProfile").checked = o.low_profile !== false;
     state.capColor = p.capColor || null;
     syncLabels();
     goTo(Math.max(2, p.step || 2));

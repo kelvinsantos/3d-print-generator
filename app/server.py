@@ -56,7 +56,7 @@ class Options:
         stem_clearance: float = Form(0.15, ge=0, le=0.4),
         base_shape: Literal["cup", "square"] = Form("cup"),
         keyring_pos: Literal["top", "bottom", "left", "right", "none"] = Form("top"),
-        low_profile: bool = Form(False),
+        low_profile: bool = Form(True),
         colors: int = Form(0, ge=0, le=6),
         cap_color: Optional[str] = Form(None, pattern=r"^#[0-9a-fA-F]{6}$"),
     ):
