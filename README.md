@@ -99,7 +99,7 @@ Then use your values from then on:
 | `--hole` | `14.0` | Switch hole size (from the hole test) |
 | `--stem-clearance` | `0.15` | Keycap socket clearance (from the stem test) |
 | `--base-shape` | `cup` | `cup` = hollow base in the keycap's shape, keycap nests inside the rim; `square` = compact 19 mm base |
-| `--no-low-profile` | off | Taller closed-bottom base for an unmodified switch. The default low-profile base is open underneath, so clip the switch's pins and posts flush first |
+| `--no-low-profile` | off | About 4 mm taller base that fits an unmodified switch. The default low-profile base needs the switch's pins and posts clipped flush first |
 | `--keyring-pos` | `top` | Where the keyring loop goes: `top`, `bottom`, `left`, `right` |
 | `--no-keyring` | off | Omit the keyring tab |
 
@@ -121,8 +121,7 @@ Then use your values from then on:
 - **Layer height:** 0.2 mm (or 0.12 mm for finer art). Use 3+ walls on the base.
 - **Material:** PLA or PETG. PETG is tougher for the clip-in fit.
 - **Assembly:** press the switch into the base from the top until the clips snap. Push
-  the keycap onto the stem. Add a 25 mm split ring. To remove the switch, push it out
-  through the hole in the bottom.
+  the keycap onto the stem. Add a 25 mm split ring. To remove the switch, lift it out from the top with a keyboard switch puller.
 
 ## How it works
 

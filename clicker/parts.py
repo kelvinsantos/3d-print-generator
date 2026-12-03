@@ -34,11 +34,11 @@ def below_plate(s: Settings) -> float:
     """Space under the switch plate, measured from the bed.
 
     Normal: floor + room for the bottom housing *and* its pins.
-    Low profile: just the bottom housing; the holder is open at the bottom and
-    the switch's pins and center post are clipped off flush.
+    Low profile: floor + just the bottom housing; the switch's pins and center
+    post are clipped off flush, leaving only short stubs.
     """
     if s.low_profile:
-        return SW.housing_below_plate
+        return s.floor + SW.housing_below_plate + SW.clipped_stub
     return s.floor + SW.depth_below_plate
 
 
@@ -102,8 +102,8 @@ def base(s: Settings, cap_outline: CrossSection | None = None) -> Manifold:
     holder in the middle; the keycap sits inside the rim and sinks into it
     when pressed. 'square': a compact solid block just around the switch.
 
-    Printed as-is: floor on the bed, switch pushed in from the top. The hole in
-    the floor clears the switch's center pole and lets you push the switch out.
+    Printed as-is: floor on the bed, switch pushed in from the top. The bottom
+    is closed; take the switch out from the top with a keyboard switch puller.
     """
     top = plate_top(s)
     holder = rounded_square(SW.cavity + 2 * s.wall, 2.0)
@@ -140,15 +140,10 @@ def base(s: Settings, cap_outline: CrossSection | None = None) -> Manifold:
 
     hole = Manifold.extrude(CrossSection.square((s.hole,) * 2, center=True),
                             SW.plate_thickness + 2).translate((0, 0, top - SW.plate_thickness - 1))
-    if s.low_profile:
-        # open all the way through the bottom under the switch
-        cavity = Manifold.extrude(CrossSection.square((SW.cavity,) * 2, center=True),
-                                  below_plate(s) + 1).translate((0, 0, -1))
-        return body - cavity - hole
+    # closed bottom: the switch pocket starts on top of the floor
     cavity = Manifold.extrude(CrossSection.square((SW.cavity,) * 2, center=True),
-                              SW.depth_below_plate).translate((0, 0, s.floor))
-    pole = Manifold.extrude(CrossSection.circle(3.0, 48), s.floor + 2).translate((0, 0, -1))
-    return body - cavity - hole - pole
+                              below_plate(s) - s.floor).translate((0, 0, s.floor))
+    return body - cavity - hole
 
 
 # ---------------------------------------------------------------- keycap

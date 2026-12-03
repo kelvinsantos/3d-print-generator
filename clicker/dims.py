@@ -16,6 +16,7 @@ class SwitchDims:
     depth_below_plate: float = 8.6  # bottom housing (~5 mm) + pins (~3.3 mm) + margin
     housing_above_plate: float = 6.6  # top housing height above the plate (approx.)
     housing_below_plate: float = 5.0  # bottom housing under the plate, pins excluded (low profile)
+    clipped_stub: float = 0.3         # room for what's left of clipped pins (low profile)
     stem_cross_len: float = 4.1     # spec: keycap cross slot length
     stem_cross_arm: float = 1.17    # spec: keycap cross slot arm width
     stem_post_d: float = 5.6        # keycap stem outer diameter
@@ -44,7 +45,7 @@ class Settings:
     # Base
     wall: float = 1.7
     floor: float = 1.2
-    low_profile: bool = True        # open-bottom holder: ~5 mm shorter, but the switch pins must be clipped
+    low_profile: bool = True        # ~4 mm shorter holder; the switch pins must be clipped flush
     base_shape: str = "cup"         # cup (hollow, keycap shape, cap nests inside) | square (compact)
     cup_wall: float = 1.6
     cup_clearance: float = 0.5      # gap between keycap edge and cup wall
