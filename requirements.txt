@@ -1,0 +1,12 @@
+# Versions tested together (Python 3.9). The Dockerfile uses the same Python.
+numpy==2.0.2
+pillow==11.3.0
+scipy==1.13.1
+scikit-image==0.24.0
+manifold3d==3.5.5
+trimesh==4.12.2
+lxml==6.2.1
+networkx==3.2.1
+fastapi==0.128.8
+uvicorn[standard]==0.39.0
+python-multipart==0.0.20

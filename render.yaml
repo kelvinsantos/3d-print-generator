@@ -1,0 +1,7 @@
+# One-click deploy on Render: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: clicker-generator
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clickerforge: turn any image into a 3D-printable clicker</title>
+  <meta name="description" content="Upload an image, get a printable keychain clicker for a mechanical keyboard switch. Preview in 3D, download STL or 3MF.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='4' width='24' height='24' rx='6' fill='%236d5efc'/><rect x='9' y='9' width='14' height='14' rx='3' fill='white'/></svg>">
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo"></span>Clickerforge</div>
+    <a class="link" href="/api/test-print" download>Printer fit test ↓</a>
+  </header>
+
+  <nav class="steps" id="steps">
+    <button data-step="1" class="step active"><span>1</span>Upload</button>
+    <button data-step="2" class="step" disabled><span>2</span>Artwork</button>
+    <button data-step="3" class="step" disabled><span>3</span>Design</button>
+    <button data-step="4" class="step" disabled><span>4</span>Preview &amp; download</button>
+  </nav>
+
+  <main>
+    <!-- STEP 1: upload -->
+    <section class="panel" data-panel="1">
+      <h1>Turn any image into a clicker</h1>
+      <p class="lead">A keychain fidget clicker built around a real mechanical keyboard switch (Cherry MX, Gateron, Kailh…), with your image on the keycap.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="drop-inner">
+          <div class="drop-icon">⬆</div>
+          <strong>Drop an image here</strong> or click to choose
+          <small>PNG with transparency works best · JPG and WebP OK · max 10 MB</small>
+        </div>
+      </label>
+      <div class="samples">
+        <span>Or try a sample:</span>
+        <button class="chip" data-sample="/samples/flower.png">Flower</button>
+        <button class="chip" data-sample="/samples/heart.png">Heart</button>
+        <button class="chip" data-sample="/samples/smiley.jpg">Smiley</button>
+      </div>
+      <ul class="tips">
+        <li><b>Best:</b> logos, icons, silhouettes, bold line art</li>
+        <li><b>Photos:</b> they are reduced to a few flat colors, so remove the background first</li>
+      </ul>
+    </section>
+
+    <!-- STEP 2 & 3 share a layout: controls left, 2D preview right -->
+    <section class="panel split" data-panel="2" hidden>
+      <div class="controls">
+        <h2>Check the artwork</h2>
+        <p class="hint">Each color becomes its own printed part. Check the preview and adjust if needed.</p>
+        <div class="field">
+          <label>Number of colors</label>
+          <div class="seg" id="colors">
+            <button data-v="0" class="on">Auto</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Colors found <small>(click one to make it the keycap color)</small></label>
+          <div class="palette" id="palette"></div>
+        </div>
+        <div class="field">
+          <div class="row"><label for="minFeature">Remove details thinner than</label><output id="minFeatureOut">0.4 mm</output></div>
+          <input type="range" id="minFeature" min="0" max="1.2" step="0.1" value="0.4">
+          <small>Match your nozzle (0.4 mm is standard).</small>
+        </div>
+        <div class="original"><span>Original</span><img id="originalImg" alt="Uploaded image"></div>
+        <div class="nav"><button class="btn ghost" data-go="1">Back</button><button class="btn" data-go="3">Next: design</button></div>
+      </div>
+      <div class="stage">
+        <div class="preview2d"><img id="preview2d" alt="Keycap preview"><div class="spinner" hidden></div></div>
+        <p class="error" id="error2" hidden></p>
+      </div>
+    </section>
+
+    <section class="panel split" data-panel="3" hidden>
+      <div class="controls">
+        <h2>Design your clicker</h2>
+        <div class="field">
+          <label>Keycap shape</label>
+          <div class="seg" id="shape">
+            <button data-v="square" class="on"><i class="ico sq"></i>Square</button>
+            <button data-v="circle"><i class="ico ci"></i>Circle</button>
+            <button data-v="silhouette"><i class="ico si"></i>Follow image</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="row"><label for="size" id="sizeLabel">Keycap width</label><output id="sizeOut">18 mm</output></div>
+          <input type="range" id="size" min="14" max="36" step="1" value="18">
+        </div>
+        <div class="field" id="borderField" hidden>
+          <div class="row"><label for="border">Rim around image</label><output id="borderOut">1.5 mm</output></div>
+          <input type="range" id="border" min="0.8" max="4" step="0.1" value="1.5">
+        </div>
+        <div class="field">
+          <label>Style</label>
+          <div class="seg" id="mode">
+            <button data-v="color" class="on">Full color</button>
+            <button data-v="deboss">One-color engraved</button>
+          </div>
+        </div>
+        <div class="field colors">
+          <div class="row swatches">
+            <label>Base color (preview only) <input type="color" id="baseColor" value="#2b2d42"></label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Base shape</label>
+          <div class="seg" id="baseShape">
+            <button data-v="cup" class="on">Cup (keycap shape)</button>
+            <button data-v="square">Compact square</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="switch"><input type="checkbox" id="lowProfile"><span></span>Low profile (about 4 mm shorter)</label>
+          <small>The base is open underneath. Before assembly, clip the switch's metal pins and plastic posts flush with flush cutters.</small>
+        </div>
+        <div class="field">
+          <label>Keyring loop</label>
+          <div class="seg" id="keyringPos">
+            <button data-v="top" class="on">Top</button><button data-v="left">Left</button><button data-v="right">Right</button><button data-v="bottom">Bottom</button><button data-v="none">None</button>
+          </div>
+        </div>
+        <details class="field">
+          <summary>Printer fit (from the fit test)</summary>
+          <p class="hint">Print the <a href="/api/test-print" download>fit test</a> once, then enter the sizes that fit best. Defaults work for most well-tuned printers.</p>
+          <div class="row"><label for="hole">Switch hole</label>
+            <select id="hole"><option>13.8</option><option>13.9</option><option selected>14.0</option><option>14.1</option><option>14.2</option></select></div>
+          <div class="row"><label for="clearance">Stem clearance</label>
+            <select id="clearance"><option>0.05</option><option>0.10</option><option selected>0.15</option><option>0.20</option><option>0.25</option></select></div>
+        </details>
+        <div class="nav"><button class="btn ghost" data-go="2">Back</button><button class="btn" data-go="4">Generate 3D model</button></div>
+      </div>
+      <div class="stage">
+        <div class="preview2d"><img id="preview3" alt="Keycap preview"><div class="spinner" hidden></div></div>
+        <p class="dims" id="dims"></p>
+        <p class="error" id="error3" hidden></p>
+      </div>
+    </section>
+
+    <!-- STEP 4: 3D -->
+    <section class="panel split wide" data-panel="4" hidden>
+      <div class="controls">
+        <h2>Your clicker in 3D</h2>
+        <p class="hint">Drag to rotate · scroll to zoom · right-drag to pan</p>
+        <div class="field">
+          <div class="seg" id="view">
+            <button data-v="assembled" class="on">Assembled</button>
+            <button data-v="plate">Print plate</button>
+          </div>
+        </div>
+        <dl class="specs" id="specs"></dl>
+        <h3>Download</h3>
+        <div class="downloads" id="downloads"></div>
+        <details class="field">
+          <summary>How to print &amp; assemble</summary>
+          <ol class="howto">
+            <li>Print in PLA or PETG, 0.2 mm layers, no supports.</li>
+            <li id="howtoColor">Multi-color printer (AMS, MMU, toolchanger): open the 3MF. Each color is its own part named with its hex code, so assign a filament to each. All colors sit in the first 3 layers, so a single-nozzle printer without a changer can only do the one-color engraved style.</li>
+            <li id="howtoClip">Low profile: clip the switch's metal pins and plastic posts flush with flush cutters first.</li>
+            <li>Press a switch into the base from the top until it clicks.</li>
+            <li>Push the keycap onto the switch stem. Add a 25 mm split ring.</li>
+          </ol>
+        </details>
+        <div class="nav"><button class="btn ghost" data-go="3">Back to design</button><button class="btn ghost" id="restart">New image</button></div>
+      </div>
+      <div class="stage">
+        <div class="viewer" id="viewer"><div class="spinner" hidden></div></div>
+        <p class="error" id="error4" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Switch not included. The fit uses the Cherry MX spec: 14 mm plate cutout and a cross-shaped stem.</footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

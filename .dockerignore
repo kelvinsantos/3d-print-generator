@@ -1,0 +1,7 @@
+.venv
+output
+examples
+tests
+**/__pycache__
+.claude
+*.md
