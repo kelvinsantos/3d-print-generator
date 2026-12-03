@@ -30,6 +30,11 @@ The server is stateless: nothing is stored, and every request sends the image ag
 model takes about 30 ms to generate, so a small instance handles a lot of traffic.
 API docs are at `/api/docs`.
 
+### Accounts & subscriptions
+
+Optional Supabase sign-in + Stripe subscriptions: previews are free, and printable downloads
+need Pro. With no keys set, everything stays free. See [SETUP.md](SETUP.md).
+
 ### Deploy
 
 It's a single Docker container listening on `$PORT` (default 8000).

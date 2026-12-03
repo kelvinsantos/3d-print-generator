@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import BinaryIO, Union
 from pathlib import Path
 
@@ -92,10 +92,20 @@ def artwork(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | Non
     return Artwork(outline, an.palette[cap_i], regions, an.palette)
 
 
-def generate(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | None = None) -> Result:
+PREVIEW_HOLE = 12.0  # deliberately too small for a switch
+
+
+def generate(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | None = None,
+             preview: bool = False) -> Result:
+    """Build all printable files.
+
+    preview=True builds look-alike meshes for the 3D viewer only: the keycap has
+    no stem socket and the base's switch hole is too small, so they can't be
+    printed into a working clicker. Real files come from preview=False.
+    """
     aw = artwork(src, s, colors, cap_color)
-    body, inlays = parts.keycap(s, [r.section for r in aw.regions], aw.outline)
-    base = export.on_bed(parts.base(s, aw.outline))
+    body, inlays = parts.keycap(s, [r.section for r in aw.regions], aw.outline, socket=not preview)
+    base = export.on_bed(parts.base(replace(s, hole=PREVIEW_HOLE) if preview else s, aw.outline))
 
     # Print orientation: keycap face down. Body and inlays move together so they
     # stay aligned in the 3MF.

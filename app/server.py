@@ -1,10 +1,18 @@
 """Web app: `uvicorn app.server:app` then open http://localhost:8000
 
-API (all stateless; the browser re-sends the image each step):
+API (stateless; the browser re-sends the image each step):
   POST /api/artwork   image + options -> 2D preview PNG of the detected artwork (step 2/3)
-  POST /api/generate  image + options -> STL/3MF files as base64 for the 3D preview + download
+  POST /api/generate  image + options -> meshes for the 3D viewer (visual-only when billing is on)
+  POST /api/download  image + options [+ file] -> printable ZIP or one file (subscribers only when billing is on)
+  GET  /api/config                    -> sign-in + pricing info for the browser
+  GET  /api/me                        -> signed-in user's plan            (auth)
+  POST /api/billing/checkout {interval} -> Stripe Checkout URL           (auth)
+  POST /api/billing/portal            -> Stripe customer portal URL      (auth)
   GET  /api/test-print                -> zip of tolerance test parts
   GET  /api/health
+
+Billing turns on only when Supabase and Stripe env vars are set (see SETUP.md);
+otherwise everything, including downloads, is free (handy for local dev).
 """
 
 from __future__ import annotations
@@ -16,12 +24,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+import stripe
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from clicker import pipeline
 from clicker.dims import Settings
+
+from . import auth, billing
 
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "10")) * 1024 * 1024
 STATIC = Path(__file__).parent / "static"
@@ -90,15 +102,19 @@ async def api_artwork(image: UploadFile = File(...), o: Options = Depends()):
 
 @app.post("/api/generate")
 async def api_generate(image: UploadFile = File(...), o: Options = Depends()):
+    """Meshes for the 3D viewer. With billing on they are look-alikes that
+    can't be printed into a working clicker; real files come from /api/download."""
     src = await _read(image)
     try:
-        r = pipeline.generate(src, o.settings, o.colors, o.cap_color)
+        r = await run_in_threadpool(pipeline.generate, src, o.settings, o.colors, o.cap_color,
+                                    billing.enabled())
     except pipeline.ArtworkError as e:
         raise HTTPException(422, str(e))
+    viewer = {p["file"] for p in r.parts} | {"base.stl"}
     return {
-        "files": {name: _b64(data) for name, data in r.files.items()},
+        "files": {name: _b64(data) for name, data in r.files.items() if name in viewer},
+        "downloads": [{"file": n, "size": len(d)} for n, d in r.files.items()],
         "parts": r.parts,
-        "zip": _b64(r.zip()),
         "cap_size": [round(v, 1) for v in r.cap_size],
         "base_height": r.base_height,
         "plate_top": r.plate_top,
@@ -106,6 +122,88 @@ async def api_generate(image: UploadFile = File(...), o: Options = Depends()):
         "mode": o.settings.mode,
         "low_profile": o.settings.low_profile,
     }
+
+
+MEDIA = {".stl": "model/stl", ".3mf": "model/3mf", ".png": "image/png", ".zip": "application/zip"}
+
+
+@app.post("/api/download")
+async def api_download(request: Request, image: UploadFile = File(...), o: Options = Depends(),
+                       file: Optional[str] = Form(None), name: str = Form("clicker", max_length=60),
+                       user: Optional[auth.User] = Depends(auth.optional_user)):
+    if billing.enabled():
+        if user is None:
+            raise HTTPException(401, "Sign in to download.")
+        info = await run_in_threadpool(billing.status, user)
+        if not info["pro"]:
+            raise HTTPException(402, "Downloads are part of the Pro plan.")
+    src = await _read(image)
+    try:
+        r = await run_in_threadpool(pipeline.generate, src, o.settings, o.colors, o.cap_color)
+    except pipeline.ArtworkError as e:
+        raise HTTPException(422, str(e))
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name)[:60] or "clicker"
+    if file:
+        if file not in r.files:
+            raise HTTPException(404, "No such file.")
+        data, filename = r.files[file], f"{safe}-{file}"
+    else:
+        data, filename = r.zip(), f"{safe}-clicker.zip"
+    media = MEDIA.get(Path(filename).suffix, "application/octet-stream")
+    return Response(data, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ---------------------------------------------------------------- accounts & billing
+
+
+@app.get("/api/config")
+def api_config():
+    on = billing.enabled()
+    prices = {}
+    if on:
+        try:
+            prices = billing.prices()
+        except stripe.StripeError:
+            prices = {}
+    return {
+        "auth": {"url": auth.SUPABASE_URL, "anon_key": auth.SUPABASE_ANON_KEY} if auth.configured() else None,
+        "billing": on,
+        "prices": prices,
+    }
+
+
+@app.get("/api/me")
+def api_me(refresh: bool = False, user: auth.User = Depends(auth.require_user)):
+    info = billing.status(user, refresh=refresh) if billing.enabled() else {"pro": True}
+    return {"email": user.email, **info}
+
+
+def _stripe_call(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except stripe.StripeError as e:
+        raise HTTPException(502, f"Payment provider error: {e.user_message or 'please try again.'}")
+
+
+@app.post("/api/billing/checkout")
+def api_checkout(request: Request, interval: str = Body("monthly", embed=True),
+                 user: auth.User = Depends(auth.require_user)):
+    if not billing.enabled():
+        raise HTTPException(404, "Billing is not set up.")
+    if billing.status(user, refresh=True)["pro"]:
+        raise HTTPException(409, "You already have Pro. Manage it from your account menu.")
+    url = _stripe_call(billing.checkout_url, user, interval, billing.public_url(str(request.base_url)))
+    return {"url": url}
+
+
+@app.post("/api/billing/portal")
+def api_portal(request: Request, user: auth.User = Depends(auth.require_user)):
+    if not billing.enabled():
+        raise HTTPException(404, "Billing is not set up.")
+    return {"url": _stripe_call(billing.portal_url, user, billing.public_url(str(request.base_url)))}
 
 
 @lru_cache(maxsize=1)

@@ -5,3 +5,14 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    envVars:          # set the values in the Render dashboard (see SETUP.md)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PRICE_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_YEARLY
+        sync: false

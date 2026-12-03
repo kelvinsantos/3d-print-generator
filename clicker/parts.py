@@ -171,7 +171,8 @@ def art_area(s: Settings) -> float:
     return inner * 0.7071 if s.shape == "circle" else inner
 
 
-def keycap(s: Settings, regions: list[CrossSection], outline: CrossSection) -> tuple[Manifold, list[Manifold]]:
+def keycap(s: Settings, regions: list[CrossSection], outline: CrossSection,
+           socket: bool = True) -> tuple[Manifold, list[Manifold]]:
     """Return (body, inlays): one flush inlay per color region (none in deboss mode).
 
     regions must not overlap; they are cut art_depth deep into the cap top.
@@ -185,7 +186,11 @@ def keycap(s: Settings, regions: list[CrossSection], outline: CrossSection) -> t
     for k in range(1, steps + 1):
         plate += Manifold.extrude(outline.offset(-0.2 * k), 0.2).translate(
             (0, 0, SW.stem_post_h + flat + 0.2 * (k - 1)))
-    body = stem(s.stem_clearance) + plate
+    if socket:
+        post = stem(s.stem_clearance)
+    else:  # visual-only preview: solid post, no working cross socket
+        post = Manifold.extrude(CrossSection.circle(SW.stem_post_d / 2, 64), SW.stem_post_h)
+    body = post + plate
     regions = [r for r in regions if not r.is_empty()]
     if not regions:
         return body, []

@@ -17,7 +17,10 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo"></span>Clickerforge</div>
-    <a class="link" href="/api/test-print" download>Printer fit test ↓</a>
+    <div class="top-right">
+      <a class="link" href="/api/test-print" download>Printer fit test ↓</a>
+      <div id="account" hidden></div>
+    </div>
   </header>
 
   <nav class="steps" id="steps">
@@ -159,6 +162,7 @@
         </div>
         <dl class="specs" id="specs"></dl>
         <h3>Download</h3>
+        <div class="gate" id="gate" hidden></div>
         <div class="downloads" id="downloads"></div>
         <details class="field">
           <summary>How to print &amp; assemble</summary>
@@ -178,6 +182,42 @@
       </div>
     </section>
   </main>
+
+  <dialog id="signinModal" class="modal">
+    <form method="dialog" class="modal-x"><button aria-label="Close">×</button></form>
+    <h2>Sign in</h2>
+    <p class="hint">No password needed. We'll email you a one-time sign-in link.</p>
+    <form id="emailForm" class="stack">
+      <input type="email" id="email" required placeholder="you@example.com" autocomplete="email">
+      <button class="btn wide" type="submit">Email me a sign-in link</button>
+    </form>
+    <div class="or"><span>or</span></div>
+    <button class="btn ghost wide" id="googleBtn">Continue with Google</button>
+    <p class="msg" id="signinMsg" hidden></p>
+  </dialog>
+
+  <dialog id="pricingModal" class="modal">
+    <form method="dialog" class="modal-x"><button aria-label="Close">×</button></form>
+    <h2>Clickerforge Pro</h2>
+    <p class="hint">Download print-ready files for every clicker you design.</p>
+    <div class="seg" id="interval">
+      <button data-v="monthly" class="on">Monthly</button>
+      <button data-v="yearly">Yearly</button>
+    </div>
+    <div class="price"><b id="priceAmount"></b><span id="priceUnit"></span></div>
+    <p class="save" id="priceSave"></p>
+    <ul class="features">
+      <li>Print-ready STL + multi-color 3MF files</li>
+      <li>Unlimited clickers, all shapes and colors</li>
+      <li>Cup bases, low profile, and fit tuning</li>
+      <li>Cancel anytime from your account menu</li>
+    </ul>
+    <button class="btn wide" id="subscribeBtn">Subscribe</button>
+    <p class="fine">Secure payment by Stripe.</p>
+    <p class="msg bad" id="pricingMsg" hidden></p>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <footer>Switch not included. The fit uses the Cherry MX spec: 14 mm plate cutout and a cross-shaped stem.</footer>
   <script type="module" src="/app.js"></script>

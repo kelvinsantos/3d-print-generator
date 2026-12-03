@@ -341,10 +341,11 @@ async function generate() {
 
 // ------------------------------------------------------------------ downloads
 
-function kb(b64) { return `${Math.max(1, Math.round((b64.length * 3) / 4 / 1024))} KB`; }
+const fmtKB = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function save(b64, filename, type) {
-  const url = URL.createObjectURL(new Blob([b64ToBuf(b64)], { type }));
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
   document.body.append(a);
   a.click();
@@ -353,13 +354,15 @@ function save(b64, filename, type) {
 }
 
 function renderDownloads(r) {
-  const n = state.name, f = r.files;
+  state.downloads = r;
+  const size = Object.fromEntries(r.downloads.map((d) => [d.file, d.size]));
+  const total = r.downloads.reduce((s, d) => s + d.size, 0);
   const items = [
-    { b64: r.zip, file: `${n}-clicker.zip`, label: "Everything", sub: "All files + preview", fmt: "ZIP", type: "application/zip", primary: true },
-    f["keycap_multicolor.3mf"] && { b64: f["keycap_multicolor.3mf"], file: `${n}-keycap-multicolor.3mf`, label: "Keycap, all colors", sub: `${r.parts.length} color parts, for AMS / MMU`, fmt: "3MF", type: "model/3mf" },
-    ...r.parts.map((p, i) => ({ b64: f[p.file], file: `${n}-${p.file}`, color: p.color,
-      label: i === 0 ? "Keycap body" : `Color part ${i}`, sub: i === 0 ? "Prints face down" : `${p.color} inlay`, fmt: "STL", type: "model/stl" })),
-    { b64: f["base.stl"], file: `${n}-base.stl`, label: "Base", sub: "Holds the switch", fmt: "STL", type: "model/stl" },
+    { file: null, label: "Everything", sub: "All files + preview", bytes: total, fmt: "ZIP", primary: true },
+    size["keycap_multicolor.3mf"] && { file: "keycap_multicolor.3mf", label: "Keycap, all colors", sub: `${r.parts.length} color parts, for AMS / MMU`, bytes: size["keycap_multicolor.3mf"], fmt: "3MF" },
+    ...r.parts.map((p, i) => ({ file: p.file, color: p.color, bytes: size[p.file],
+      label: i === 0 ? "Keycap body" : `Color part ${i}`, sub: i === 0 ? "Prints face down" : `${p.color} inlay`, fmt: "STL" })),
+    { file: "base.stl", label: "Base", sub: "Holds the switch", bytes: size["base.stl"], fmt: "STL" },
   ].filter(Boolean);
   const box = $("#downloads");
   box.innerHTML = "";
@@ -367,8 +370,8 @@ function renderDownloads(r) {
     const btn = document.createElement("button");
     btn.className = "dl" + (it.primary ? " primary" : "");
     const dot = it.color ? `<i class="dot" style="background:${it.color}"></i>` : "";
-    btn.innerHTML = `<span><b>${dot}${it.label}</b><small>${it.sub} · ${kb(it.b64)}</small></span><span class="fmt">${it.fmt}</span>`;
-    btn.addEventListener("click", () => save(it.b64, it.file, it.type));
+    btn.innerHTML = `<span><b>${dot}${it.label}</b><small>${it.sub} · ${fmtKB(it.bytes)}</small></span><span class="fmt">${it.fmt}</span>`;
+    btn.addEventListener("click", () => download(it.file, btn));
     box.append(btn);
   }
   const o = options();
@@ -379,4 +382,263 @@ function renderDownloads(r) {
     <dt>Fit</dt><dd>${o.hole} mm hole · ${o.stem_clearance} mm stem</dd>`;
   $("#howtoColor").hidden = r.mode !== "color";
   $("#howtoClip").hidden = !r.low_profile;
+  renderGate();
 }
+
+async function download(file, btn) {
+  if (acct.config?.billing) {
+    if (!acct.session) { await savePending(4); return openModal("signinModal"); }
+    if (!acct.me?.pro) return openPricing();
+  }
+  const fd = formData(options());
+  fd.append("name", state.name);
+  if (file) fd.append("file", file);
+  btn?.classList.add("busy");
+  try {
+    const res = await api("/api/download", { method: "POST", body: fd });
+    if (res.status === 401) { await savePending(4); return openModal("signinModal"); }
+    if (res.status === 402) return openPricing();
+    if (!res.ok) return toast(await errorText(res), true);
+    const cd = res.headers.get("Content-Disposition") || "";
+    const name = (cd.match(/filename="([^"]+)"/) || [])[1] || `${state.name}-${file || "clicker.zip"}`;
+    saveBlob(await res.blob(), name);
+  } catch (e) {
+    toast("Download failed. Check your connection and try again.", true);
+  } finally {
+    btn?.classList.remove("busy");
+  }
+}
+
+// ------------------------------------------------------------------ accounts & billing
+
+const acct = { config: null, sb: null, session: null, me: null, interval: "monthly" };
+const PENDING = "clicker.pending.v1";
+
+async function authHeaders() {
+  if (!acct.sb) return {};
+  const { data } = await acct.sb.auth.getSession();
+  acct.session = data.session;
+  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+}
+
+async function api(url, init = {}) {
+  return fetch(url, { ...init, headers: { ...(init.headers || {}), ...(await authHeaders()) } });
+}
+
+async function errorText(res) {
+  const d = await res.json().catch(() => ({}));
+  return d.error || `Server error (${res.status})`;
+}
+
+async function loadMe(refresh = false) {
+  if (!acct.session) { acct.me = null; return renderAccount(); }
+  try {
+    const res = await api(`/api/me${refresh ? "?refresh=1" : ""}`);
+    acct.me = res.ok ? await res.json() : null;
+  } catch { acct.me = null; }
+  renderAccount();
+}
+
+function money(p) {
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: p.currency.toUpperCase(),
+    minimumFractionDigits: p.amount % 100 ? 2 : 0 }).format(p.amount / 100);
+}
+
+function renderAccount() {
+  const box = $("#account");
+  if (!acct.config?.auth) { box.hidden = true; renderGate(); return; }
+  box.hidden = false;
+  if (!acct.session) {
+    box.innerHTML = `<button class="btn small" data-act="signin">Sign in</button>`;
+  } else {
+    const pro = acct.me?.pro;
+    const renew = acct.me?.renews_at ? new Date(acct.me.renews_at * 1000).toLocaleDateString() : "";
+    box.innerHTML = `
+      <details class="menu">
+        <summary><span class="badge ${pro ? "pro" : ""}">${pro ? "Pro" : "Free"}</span><span class="email">${esc(acct.session.user.email)}</span></summary>
+        <div class="menu-items">
+          ${pro && renew ? `<p class="menu-note">${acct.me.cancel_at_period_end ? "Ends" : "Renews"} ${renew}</p>` : ""}
+          ${pro ? `<button data-act="portal">Manage subscription</button>`
+                : acct.config.billing ? `<button data-act="upgrade">Upgrade to Pro</button>` : ""}
+          <button data-act="signout">Sign out</button>
+        </div>
+      </details>`;
+  }
+  renderGate();
+}
+
+function renderGate() {
+  const gate = $("#gate");
+  if (!gate) return;
+  const billing = acct.config?.billing;
+  const pro = acct.me?.pro;
+  $$(".dl").forEach((b) => b.classList.toggle("locked", !!billing && !pro));
+  if (!billing || pro) { gate.hidden = true; return; }
+  const m = acct.config.prices?.monthly;
+  gate.hidden = false;
+  gate.innerHTML = `<span>🔒 Downloads are part of <b>Pro</b>${m ? ` · ${money(m)}/month` : ""}</span>
+    <button class="btn small" data-act="${acct.session ? "upgrade" : "signin"}">${acct.session ? "Get Pro" : "Sign in"}</button>`;
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act;
+  if (act === "signin") { await savePending(state.step); openModal("signinModal"); }
+  if (act === "upgrade") openPricing();
+  if (act === "signout") { await acct.sb?.auth.signOut(); acct.session = null; acct.me = null; renderAccount(); toast("Signed out."); }
+  if (act === "portal") {
+    b.disabled = true;
+    const res = await api("/api/billing/portal", { method: "POST" });
+    b.disabled = false;
+    if (!res.ok) return toast(await errorText(res), true);
+    await savePending(state.step);
+    location.href = (await res.json()).url;
+  }
+  b.closest("details")?.removeAttribute("open");
+});
+
+function openModal(id) {
+  const d = $(`#${id}`);
+  d.querySelectorAll(".msg").forEach((m) => (m.hidden = true));
+  d.showModal();
+}
+
+async function openPricing() {
+  if (!acct.session) { await savePending(state.step); return openModal("signinModal"); }
+  if (acct.me?.pro) return toast("You already have Pro.");
+  await savePending(state.step);
+  renderPrice();
+  openModal("pricingModal");
+}
+
+function renderPrice() {
+  const p = acct.config?.prices || {};
+  $$("#interval button").forEach((b) => (b.hidden = !p[b.dataset.v]));
+  if (!p[acct.interval]) acct.interval = Object.keys(p)[0] || "monthly";
+  $$("#interval button").forEach((b) => b.classList.toggle("on", b.dataset.v === acct.interval));
+  const cur = p[acct.interval];
+  $("#priceAmount").textContent = cur ? money(cur) : "";
+  $("#priceUnit").textContent = cur ? `/${cur.interval || (acct.interval === "yearly" ? "year" : "month")}` : "";
+  let save = "";
+  if (acct.interval === "yearly" && p.monthly && p.yearly) {
+    const pct = Math.round(100 - (p.yearly.amount / (p.monthly.amount * 12)) * 100);
+    if (pct > 0) save = `Save ${pct}% vs monthly`;
+  }
+  $("#priceSave").textContent = save;
+}
+$("#interval").addEventListener("change", () => { acct.interval = seg("interval"); renderPrice(); });
+
+$("#subscribeBtn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = "Opening secure checkout…";
+  const res = await api("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ interval: acct.interval }) });
+  if (!res.ok) {
+    btn.disabled = false;
+    btn.textContent = "Subscribe";
+    const m = $("#pricingMsg");
+    m.textContent = await errorText(res);
+    m.hidden = false;
+    return;
+  }
+  location.href = (await res.json()).url; // Stripe-hosted checkout
+});
+
+$("#emailForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("#signinMsg");
+  const email = $("#email").value.trim();
+  const btn = e.target.querySelector("button");
+  btn.disabled = true;
+  const { error } = await acct.sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/` } });
+  btn.disabled = false;
+  m.hidden = false;
+  m.classList.toggle("bad", !!error);
+  m.textContent = error ? error.message : `Check ${email} for a sign-in link. Open it in this browser, and your work here will be waiting.`;
+});
+
+$("#googleBtn").addEventListener("click", async () => {
+  const { error } = await acct.sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/` } });
+  if (error) { const m = $("#signinMsg"); m.hidden = false; m.classList.add("bad"); m.textContent = error.message; }
+});
+
+// Keep the user's image + settings across sign-in and checkout redirects.
+
+const blobToDataURL = (blob) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(r.result);
+  r.onerror = rej;
+  r.readAsDataURL(blob);
+});
+
+async function savePending(step) {
+  if (!state.file) return;
+  try {
+    localStorage.setItem(PENDING, JSON.stringify({ t: Date.now(), step, name: state.name, opts: options(),
+      capColor: state.capColor, img: await blobToDataURL(state.file) }));
+  } catch { /* storage full or disabled: the user just starts over */ }
+}
+
+function setSeg(id, v) { $$(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v))); }
+
+async function restorePending() {
+  const raw = localStorage.getItem(PENDING);
+  if (!raw) return false;
+  localStorage.removeItem(PENDING);
+  try {
+    const p = JSON.parse(raw);
+    if (Date.now() - p.t > 6 * 3600e3) return false;
+    await prepare(await (await fetch(p.img)).blob(), `${p.name}.png`);
+    const o = p.opts;
+    setSeg("shape", o.shape); setSeg("mode", o.mode); setSeg("colors", o.colors);
+    setSeg("baseShape", o.base_shape); setSeg("keyringPos", o.keyring_pos);
+    $("#size").value = o.size; $("#border").value = o.border; $("#minFeature").value = o.min_feature;
+    $("#hole").value = o.hole; $("#clearance").value = o.stem_clearance; $("#lowProfile").checked = o.low_profile;
+    state.capColor = p.capColor || null;
+    syncLabels();
+    goTo(Math.max(2, p.step || 2));
+    return true;
+  } catch { return false; }
+}
+
+function toast(text, bad = false) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.toggle("bad", bad);
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 5000);
+}
+
+(async function initAccounts() {
+  try { acct.config = await (await fetch("/api/config")).json(); }
+  catch { acct.config = { auth: null, billing: false, prices: {} }; }
+  if (acct.config.auth) {
+    try {
+      const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+      acct.sb = createClient(acct.config.auth.url, acct.config.auth.anon_key, { auth: { flowType: "pkce" } });
+      acct.session = (await acct.sb.auth.getSession()).data.session;
+      acct.sb.auth.onAuthStateChange((event, session) => {
+        const was = acct.session?.user?.id;
+        acct.session = session;
+        if (session?.user?.id !== was) { $("#signinModal").close(); loadMe(); }
+      });
+    } catch {
+      toast("Sign-in is temporarily unavailable.", true);
+    }
+  }
+  await loadMe();
+  const params = new URLSearchParams(location.search);
+  const checkout = params.get("checkout");
+  if (params.has("checkout") || params.has("code")) history.replaceState(null, "", location.pathname);
+  await restorePending();
+  if (checkout === "success") {
+    await loadMe(true);
+    if (acct.me?.pro) toast("Welcome to Pro! Downloads are unlocked.");
+    else { toast("Payment received. Activating your plan…"); setTimeout(() => loadMe(true), 4000); }
+  } else if (checkout === "cancel") {
+    toast("Checkout canceled. You weren't charged.");
+  }
+})();
