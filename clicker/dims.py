@@ -48,7 +48,7 @@ class Settings:
     base_shape: str = "cup"         # cup (hollow, keycap shape, cap nests inside) | square (compact)
     cup_wall: float = 1.6
     cup_clearance: float = 0.5      # gap between keycap edge and cup wall
-    cup_nest: float = 1.0           # how far the cup rim rises past the keycap's underside
+    rim_above_switch: float = 0.0   # cup rim height above the top of the switch body
     keyring: bool = True
     keyring_pos: str = "top"        # top | bottom | left | right
     keyring_hole: float = 4.0

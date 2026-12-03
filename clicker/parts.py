@@ -48,8 +48,13 @@ def plate_top(s: Settings) -> float:
 
 
 def rim_height(s: Settings) -> float:
-    """Cup rim: just above the keycap's underside when the switch is at rest."""
-    return plate_top(s) + SW.housing_above_plate + SW.stem_post_h + s.cup_nest
+    """Cup rim: level with the top of the switch body.
+
+    The wall hides the switch but stops below the keycap, so the base stays
+    short. Fully pressed, the keycap's underside still clears the rim by
+    stem_post_h - travel (0.6 mm).
+    """
+    return plate_top(s) + SW.housing_above_plate + s.rim_above_switch
 
 
 def switch_box(s: Settings) -> CrossSection:
