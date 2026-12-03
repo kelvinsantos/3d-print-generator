@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+import math
 from dataclasses import dataclass, field, replace
 from typing import BinaryIO, Union
 from pathlib import Path
@@ -27,6 +28,7 @@ class Result:
     cap_size: tuple[float, float] = (0.0, 0.0)
     base_height: float = 0.0
     plate_top: float = 0.0
+    size: float = 0.0
     cap_height: float = 0.0
 
     def zip(self) -> bytes:
@@ -49,6 +51,8 @@ class Artwork:
     cap: image.Swatch            # keycap body color
     regions: list[Region]        # inlaid color areas, darkest first, non-overlapping
     palette: list[image.Swatch]  # every color found (+ an added plain cap color, if any)
+    settings: Settings           # settings actually used (size may have been enlarged)
+    size_adjusted: bool = False  # True if size was raised so the switch fits inside
 
     def preview_png(self) -> bytes:
         return export.preview_bytes(self.outline, self.cap.rgb, [(r.swatch.rgb, r.section) for r in self.regions])
@@ -63,13 +67,32 @@ def artwork(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | Non
     cap_i = image.nearest_swatch(an.palette, cap_color, an.default_cap)
 
     subject_px = image.trace(an.subject)
-    if s.shape == "silhouette":
-        place = image.placement(subject_px, s.size)
-    else:
-        side = parts.art_area(s)
-        place = image.placement(subject_px, side, side)
-    subject = image.fix_pinches(place.apply(subject_px))
-    outline = parts.cap_outline(s, subject)
+    center = image.best_center(an.subject) if s.shape == "silhouette" else None
+
+    def layout(s: Settings):
+        if s.shape == "silhouette":
+            place = image.placement(subject_px, s.size)
+            place.cx, place.cy = center[0], center[1]  # switch under the solid middle
+        else:
+            side = parts.art_area(s)
+            place = image.placement(subject_px, side, side)
+        subject = image.fix_pinches(place.apply(subject_px))
+        return place, parts.cap_outline(s, subject)
+
+    # With a cup base the switch holder must hide inside the image's shape, or
+    # its square corners poke out. Start from the size that should just fit,
+    # then grow until it really does.
+    requested = s.size
+    if s.base_shape == "cup" and s.shape == "silhouette":
+        x0, y0, x1, y1 = subject_px.bounds()
+        need = parts.switch_half_width(s) - s.border  # mm the image itself must cover
+        fit = max(x1 - x0, y1 - y0) * need / max(center[2] - 0.5, 1.0)
+        if s.size < fit:
+            s = replace(s, size=min(MAX_SIZE, math.ceil(fit * 2) / 2))
+    place, outline = layout(s)
+    while s.base_shape == "cup" and s.size < MAX_SIZE and parts.switch_sticks_out(s, outline):
+        s = replace(s, size=min(MAX_SIZE, s.size + 1.0))
+        place, outline = layout(s)
     clip = outline.offset(-s.art_margin / 2)  # never cut through the rim
 
     # Dark colors first: they are usually thin outlines and should win over fills.
@@ -89,9 +112,10 @@ def artwork(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | Non
     if not regions:
         raise ArtworkError("Nothing to show on the keycap: the keycap color is the only color left. "
                            "Pick a different keycap color or allow more colors.")
-    return Artwork(outline, an.palette[cap_i], regions, an.palette)
+    return Artwork(outline, an.palette[cap_i], regions, an.palette, s, s.size != requested)
 
 
+MAX_SIZE = 40.0
 PREVIEW_HOLE = 12.0  # deliberately too small for a switch
 
 
@@ -104,6 +128,7 @@ def generate(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | No
     printed into a working clicker. Real files come from preview=False.
     """
     aw = artwork(src, s, colors, cap_color)
+    s = aw.settings
     body, inlays = parts.keycap(s, [r.section for r in aw.regions], aw.outline, socket=not preview)
     base = export.on_bed(parts.base(replace(s, hole=PREVIEW_HOLE) if preview else s, aw.outline))
 
@@ -132,6 +157,7 @@ def generate(src: ImageSource, s: Settings, colors: int = 0, cap_color: str | No
     r.cap_size = (x1 - x0, y1 - y0)
     r.base_height = base.bounding_box()[5]
     r.plate_top = parts.plate_top(s)
+    r.size = s.size
     r.cap_height = SwitchDims().stem_post_h + s.cap_thickness
     return r
 

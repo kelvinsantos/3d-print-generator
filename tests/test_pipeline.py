@@ -46,3 +46,15 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_switch_hides_inside_image_shape():
+    """With a cup base, the switch box must never poke out of the keycap shape."""
+    from clicker import parts, pipeline
+    from clicker.dims import Settings
+    for img, shape in [("flower.png", "silhouette"), ("heart.png", "silhouette"), ("smiley.jpg", "circle")]:
+        aw = pipeline.artwork(EXAMPLES / img, Settings(shape=shape, size=14))
+        assert aw.size_adjusted and aw.settings.size > 14, img
+        assert not parts.switch_sticks_out(aw.settings, aw.outline), img
+    big = pipeline.artwork(EXAMPLES / "flower.png", Settings(shape="silhouette", size=30))
+    assert not big.size_adjusted and big.settings.size == 30

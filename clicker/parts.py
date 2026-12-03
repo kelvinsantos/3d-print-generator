@@ -52,9 +52,23 @@ def rim_height(s: Settings) -> float:
     return plate_top(s) + SW.housing_above_plate + SW.stem_post_h + s.cup_nest
 
 
+def switch_box(s: Settings) -> CrossSection:
+    """Footprint the switch needs inside the cup (housing clips + a little room)."""
+    return rounded_square(SW.cavity + 1.0, 1.0)
+
+
+def switch_half_width(s: Settings) -> float:
+    """How far from the stem the keycap outline must reach to hide the switch box."""
+    return (SW.cavity + 1.0) / 2 - s.cup_clearance
+
+
+def switch_sticks_out(s: Settings, cap_outline: CrossSection, tolerance_mm2: float = 0.3) -> bool:
+    return (switch_box(s) - cap_outline.offset(s.cup_clearance)).area() > tolerance_mm2
+
+
 def cup_inner(s: Settings, cap_outline: CrossSection) -> CrossSection:
     """Inside of the cup: keycap shape plus clearance, never tighter than the switch."""
-    return (cap_outline.offset(s.cup_clearance) + rounded_square(SW.cavity + 1.0, 1.0)).simplify(0.01)
+    return (cap_outline.offset(s.cup_clearance) + switch_box(s)).simplify(0.01)
 
 
 def _keyring_tab(s: Settings, outline: CrossSection) -> tuple[CrossSection, tuple[float, float]]:

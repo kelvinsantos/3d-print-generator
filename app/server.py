@@ -97,6 +97,8 @@ async def api_artwork(image: UploadFile = File(...), o: Options = Depends()):
         "cap_color": aw.cap.hex,
         "used": [r.swatch.hex for r in aw.regions],
         "cap_size": [round(x1 - x0, 1), round(y1 - y0, 1)],
+        "size": aw.settings.size,
+        "size_adjusted": aw.size_adjusted,
     }
 
 

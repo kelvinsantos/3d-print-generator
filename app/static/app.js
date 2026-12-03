@@ -140,7 +140,14 @@ async function run2d() {
     img.src = "data:image/png;base64," + d.preview;
     err.hidden = true;
     renderPalette(d);
-    $("#dims").textContent = `Keycap top: ${d.cap_size[0]} × ${d.cap_size[1]} mm`;
+    if (d.size_adjusted) {
+      // The server enlarged the clicker so the switch hides inside the shape:
+      // move the slider there too, so what you see is what you get.
+      $("#size").value = d.size;
+      syncLabels();
+    }
+    $("#dims").textContent = `Keycap top: ${d.cap_size[0]} × ${d.cap_size[1]} mm` +
+      (d.size_adjusted ? ` · enlarged to ${d.size} mm so the switch fits inside the shape` : "");
   } catch (e) {
     if (e.name === "AbortError") return;
     err.textContent = e.message;

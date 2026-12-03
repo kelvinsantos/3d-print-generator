@@ -202,11 +202,20 @@ def nearest_swatch(palette: list[Swatch], hex_color: str | None, default: int) -
 # ---------------------------------------------------------------- tracing
 
 
-def trace(mask: np.ndarray) -> CrossSection:
-    """Mask -> polygons in pixel units (x right, y up)."""
+SMOOTH_SIGMA = 1.0  # px; turns pixel staircases into smooth curves
+
+
+def trace(mask: np.ndarray, sigma: float = SMOOTH_SIGMA) -> CrossSection:
+    """Mask -> polygons in pixel units (x right, y up).
+
+    The mask is blurred slightly first and traced at the 50% level, which gives
+    smooth, sub-pixel edges instead of jagged pixel steps.
+    """
     if not mask.any():
         return CrossSection()
-    padded = np.pad(mask.astype(float), 1)
+    padded = np.pad(mask.astype(np.float32), 1)
+    if sigma > 0:
+        padded = ndimage.gaussian_filter(padded, sigma)
     contours = measure.find_contours(padded, 0.5)
     polys = [np.column_stack([c[:, 1], -c[:, 0]]) for c in contours if len(c) >= 4]
     return CrossSection(polys, FillRule.EvenOdd)
@@ -221,6 +230,22 @@ class Placement:
 
     def apply(self, s: CrossSection) -> CrossSection:
         return s.translate((-self.cx, -self.cy)).scale((self.scale, self.scale)).simplify(0.01)
+
+
+def best_center(subject: np.ndarray) -> tuple[float, float, float]:
+    """Where the biggest axis-aligned square fits inside the subject.
+
+    Returns (x, y, half_size) in trace() pixel coordinates. Among equally good
+    spots, the one nearest the subject's center of mass wins, so the switch
+    sits under the visual middle of the image.
+    """
+    padded = np.pad(subject, 1)
+    dist = ndimage.distance_transform_cdt(padded, metric="chessboard").astype(np.float32)
+    best = dist.max()
+    rows, cols = np.nonzero(dist >= best - 0.5)
+    cr, cc = ndimage.center_of_mass(padded)
+    k = int(np.argmin((rows - cr) ** 2 + (cols - cc) ** 2))
+    return float(cols[k]), -float(rows[k]), float(best)
 
 
 def placement(subject: CrossSection, width_mm: float, height_mm: float | None = None) -> Placement:
@@ -242,8 +267,11 @@ def printable(section: CrossSection, min_feature: float) -> CrossSection:
         section = CrossSection.compose(keep) if keep else CrossSection()
         r = min_feature / 2
         core = section.offset(-r).offset(r)
-        thin = section - core
-        section = core + thin.offset(r * 0.6)
+        # thin parts = real thin lines, not the hairline slivers along thick shapes' edges
+        thin = section - core.offset(0.05)
+        bits = [p for p in thin.decompose() if p.area() > (min_feature * 0.5) ** 2]
+        thin = CrossSection.compose(bits) if bits else CrossSection()
+        section = section + thin.offset(r * 0.6)
         # drop leftover specks smaller than about one nozzle dot
         keep = [p for p in section.decompose() if p.area() > min_feature ** 2 * 0.6]
         section = CrossSection.compose(keep) if keep else CrossSection()
